@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import gzip
 from pathlib import Path
+from stat import S_IMODE
+from uuid import uuid4
 
 import numpy as np
 import pandas as pd
@@ -33,30 +35,39 @@ def build_feature_mart(source: Path, output: Path, chunk_rows: int = 250_000) ->
     outcome marts are built only for already-consumed historical roles.
     """
     output.mkdir(parents=True, exist_ok=True)
-    writer: pq.ParquetWriter | None = None
-    rows = 0
+    destination = output / "full_features.parquet"
+    temporary = destination.with_name(f".{destination.name}.{uuid4().hex}.tmp")
+    temporary.touch(exist_ok=False)
     try:
-        feature_dtypes = {f"f{i}": "float64" for i in range(12)}
-        for chunk in pd.read_csv(
-            source,
-            compression="gzip",
-            dtype=feature_dtypes,
-            usecols=list(feature_dtypes),
-            chunksize=chunk_rows,
-        ):
-            chunk.insert(0, "source_row_id", np.arange(rows, rows + len(chunk), dtype=np.int64))
-            rows += len(chunk)
-            table = pa.Table.from_pandas(chunk, preserve_index=False)
-            if writer is None:
-                writer = pq.ParquetWriter(
-                    output / "full_features.parquet", table.schema, compression="zstd"
-                )
-            writer.write_table(table)
+        writer: pq.ParquetWriter | None = None
+        rows = 0
+        try:
+            feature_dtypes = {f"f{i}": "float64" for i in range(12)}
+            for chunk in pd.read_csv(
+                source,
+                compression="gzip",
+                dtype=feature_dtypes,
+                usecols=list(feature_dtypes),
+                chunksize=chunk_rows,
+            ):
+                chunk.insert(0, "source_row_id", np.arange(rows, rows + len(chunk), dtype=np.int64))
+                rows += len(chunk)
+                table = pa.Table.from_pandas(chunk, preserve_index=False)
+                if writer is None:
+                    writer = pq.ParquetWriter(temporary, table.schema, compression="zstd")
+                writer.write_table(table)
+        finally:
+            if writer is not None:
+                writer.close()
+        if rows != TOTAL_ROWS:
+            raise ValueError(f"canonical row count mismatch: {rows}")
+        if writer is None or pq.read_schema(temporary).names != list(FEATURE_SIDE_COLUMNS):
+            raise ValueError("canonical feature schema mismatch")
+        if destination.exists():
+            temporary.chmod(S_IMODE(destination.stat().st_mode))
+        temporary.replace(destination)
     finally:
-        if writer is not None:
-            writer.close()
-    if rows != TOTAL_ROWS:
-        raise ValueError(f"canonical row count mismatch: {rows}")
+        temporary.unlink(missing_ok=True)
     return {
         "rows": rows,
         "columns": list(FEATURE_SIDE_COLUMNS),
@@ -76,9 +87,6 @@ def build_historical_role_marts(
         "historical_250k": np.sort(prefix[500_000:750_000]),
         "historical_locked_2m": np.sort(prefix[750_000:2_750_000]),
     }
-    masks = {name: np.zeros(TOTAL_ROWS, dtype=bool) for name in selections}
-    for name, ids in selections.items():
-        masks[name][ids] = True
     writers: dict[str, pq.ParquetWriter] = {}
     counts = dict.fromkeys(selections, 0)
     rows_seen = 0
@@ -90,11 +98,12 @@ def build_historical_role_marts(
             usecols=list(REQUIRED_COLUMNS),
             chunksize=chunk_rows,
         ):
-            ids = np.arange(rows_seen, rows_seen + len(chunk), dtype=np.int64)
+            start = rows_seen
             rows_seen += len(chunk)
-            chunk.insert(0, "source_row_id", ids)
-            for name, bitmap in masks.items():
-                selected = chunk.loc[bitmap[ids]]
+            chunk.insert(0, "source_row_id", np.arange(start, rows_seen, dtype=np.int64))
+            for name, role_ids in selections.items():
+                lo, hi = role_ids.searchsorted((start, rows_seen))
+                selected = chunk.iloc[role_ids[lo:hi] - start]
                 if selected.empty:
                     continue
                 table = pa.Table.from_pandas(selected, preserve_index=False)
