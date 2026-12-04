@@ -13,19 +13,29 @@ class PolicyResult:
     eligible: np.ndarray
 
 
-def capacity_policy(
+@dataclass(frozen=True)
+class PolicyRanking:
+    rank: np.ndarray
+    score: np.ndarray
+    eligible: np.ndarray
+
+    def membership(self, capacity: float) -> np.ndarray:
+        if not np.isfinite(capacity) or not 0 < capacity <= 1:
+            raise ValueError("capacity must be in (0, 1]")
+        cutoff = int(np.floor(capacity * len(self.rank)))
+        return (self.eligible & (self.rank <= cutoff)).astype(np.int8)
+
+
+def rank_policy(
     score: np.ndarray,
-    capacity: float,
     *,
     tie_key: np.ndarray | None = None,
     positive_only: bool = True,
     historical_position: np.ndarray | None = None,
-) -> PolicyResult:
+) -> PolicyRanking:
     values = np.asarray(score, dtype=float)
     if values.ndim != 1 or len(values) == 0 or not np.isfinite(values).all():
         raise ValueError("score must be a nonempty finite vector")
-    if not np.isfinite(capacity) or not 0 < capacity <= 1:
-        raise ValueError("capacity must be in (0, 1]")
     if historical_position is not None:
         key = np.asarray(historical_position)
     elif tie_key is None:
@@ -41,8 +51,21 @@ def capacity_policy(
     rank = np.empty(len(values), dtype=np.int64)
     rank[order] = np.arange(1, len(values) + 1)
     eligible = values > 0 if positive_only else np.ones(len(values), dtype=bool)
-    membership = (eligible & (rank <= int(np.floor(capacity * len(values))))).astype(np.int8)
-    return PolicyResult(membership, rank, values, eligible)
+    return PolicyRanking(rank, values, eligible)
+
+
+def capacity_policy(
+    score: np.ndarray,
+    capacity: float,
+    *,
+    tie_key: np.ndarray | None = None,
+    positive_only: bool = True,
+    historical_position: np.ndarray | None = None,
+) -> PolicyResult:
+    ranking = rank_policy(
+        score, tie_key=tie_key, positive_only=positive_only, historical_position=historical_position
+    )
+    return PolicyResult(ranking.membership(capacity), ranking.rank, ranking.score, ranking.eligible)
 
 
 def policy_agreement(left: np.ndarray, right: np.ndarray) -> float:
