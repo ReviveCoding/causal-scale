@@ -24,3 +24,18 @@ def test_random_policy_is_deterministic_and_id_keyed() -> None:
     second = stable_random_scores(ids, 7)
     np.testing.assert_array_equal(first, second)
     assert len(np.unique(first)) == len(first)
+
+
+def test_reusable_rank_matches_capacity_cutoffs_with_position_ties():
+    from causal_scale.policy.engine import rank_policy
+
+    scores = np.array([0.2, 0.2, -0.3, 0, 0.8, 0.2])
+    keys = np.array([10, 2, 1, 9, 7, 3])
+    for positive in (True, False):
+        result = rank_policy(scores, tie_key=keys, positive_only=positive)
+        for capacity in (0.05, 0.1, 0.2, 0.5, 1.0):
+            order = sorted(range(len(keys)), key=lambda i: (-scores[i], keys[i]))
+            expected = np.zeros(len(scores), dtype=np.int8)
+            for i in order[: int(len(keys) * capacity)]:
+                expected[i] = not positive or scores[i] > 0
+            np.testing.assert_array_equal(result.membership(capacity), expected)

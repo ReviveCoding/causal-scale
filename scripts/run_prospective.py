@@ -21,7 +21,7 @@ from causal_scale.evaluation.multiple_testing import holm
 from causal_scale.evidence.hashing import row_ids_sha256, sha256_file
 from causal_scale.evidence.manifest import atomic_json
 from causal_scale.models.historical_adapter import HistoricalPortfolioAdapter
-from causal_scale.policy.engine import capacity_policy
+from causal_scale.policy.engine import rank_policy
 
 CAPACITIES = (0.05, 0.10, 0.20, 0.30, 0.50)
 
@@ -85,6 +85,12 @@ def seal_features(features_path: Path, models_path: Path, output: Path) -> dict[
         variants = {"raw": raw}
         if causal and model_id in calibrators:
             variants["common_cal"] = calibrators[model_id].transform(raw)
+        keys = features.source_row_id.to_numpy()
+        constant_ranking = None
+        if model_id == "CONSTANT_ATE" and float(raw[0]) > 0:
+            constant_ranking = rank_policy(
+                stable_random_scores(keys, 20260717), tie_key=keys, positive_only=False
+            )
         for variant, score in variants.items():
             sealed[f"score__{model_id}__{variant}"] = score
             bins = (
@@ -95,23 +101,13 @@ def seal_features(features_path: Path, models_path: Path, output: Path) -> dict[
                 )
             )
             sealed[f"bin__{model_id}__{variant}"] = bins
+            ranking = constant_ranking
+            if ranking is None:
+                ranking = rank_policy(score, tie_key=keys, positive_only=causal)
             for capacity in CAPACITIES:
-                if model_id == "CONSTANT_ATE" and float(raw[0]) > 0:
-                    ranking = stable_random_scores(features.source_row_id.to_numpy(), 20260717)
-                    membership = capacity_policy(
-                        ranking,
-                        capacity,
-                        tie_key=features.source_row_id.to_numpy(),
-                        positive_only=False,
-                    ).membership
-                else:
-                    membership = capacity_policy(
-                        score,
-                        capacity,
-                        tie_key=features.source_row_id.to_numpy(),
-                        positive_only=causal,
-                    ).membership
-                sealed[f"policy__{model_id}__{variant}__{capacity:.2f}"] = membership
+                sealed[f"policy__{model_id}__{variant}__{capacity:.2f}"] = ranking.membership(
+                    capacity
+                )
     mu0, mu1 = historical.predict_outcomes(features)
     sealed["nuisance__historical_mu0"], sealed["nuisance__historical_mu1"] = mu0, mu1
     nuisance = joblib.load(models_path / "independent_aipw_nuisance.joblib")
