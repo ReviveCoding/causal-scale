@@ -16,7 +16,7 @@ from causal_scale.evaluation.ipw import rct_ipw_incremental_scores
 from causal_scale.evaluation.ranking import auuc, qini
 from causal_scale.evidence.manifest import atomic_json
 from causal_scale.models.historical_adapter import HistoricalPortfolioAdapter
-from causal_scale.policy.engine import capacity_policy
+from causal_scale.policy.engine import rank_policy
 
 CAPACITIES = (0.05, 0.10, 0.20, 0.30, 0.50)
 
@@ -72,18 +72,16 @@ def main() -> None:
         calibration_rmse = None if is_response else causal_calibration(score, gamma)[1]
         ranking_auuc = auuc(score, frame.visit.to_numpy(), frame.treatment.to_numpy(), propensity)
         ranking_qini = qini(score, frame.visit.to_numpy(), frame.treatment.to_numpy(), propensity)
+        policy_score = score
+        positive_only = not is_response
+        if model_id == "CONSTANT_ATE" and np.all(score > 0):
+            policy_score = stable_random_scores(frame.source_row_id.to_numpy(), 20260717)
+            positive_only = False
+        ranking = rank_policy(
+            policy_score, historical_position=np.arange(len(frame)), positive_only=positive_only
+        )
         for capacity in CAPACITIES:
-            policy_score = score
-            positive_only = not is_response
-            if model_id == "CONSTANT_ATE" and np.all(score > 0):
-                policy_score = stable_random_scores(frame.source_row_id.to_numpy(), 20260717)
-                positive_only = False
-            policy = capacity_policy(
-                policy_score,
-                capacity,
-                historical_position=np.arange(len(frame)),
-                positive_only=positive_only,
-            ).membership
+            policy = ranking.membership(capacity)
             for evaluator, values in {
                 "HISTORICAL_AIPW": aipw_policy_scores(
                     frame.visit.to_numpy(), frame.treatment.to_numpy(), policy, mu0, mu1, propensity
