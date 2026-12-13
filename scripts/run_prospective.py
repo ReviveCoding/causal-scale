@@ -29,7 +29,16 @@ CAPACITIES = (0.05, 0.10, 0.20, 0.30, 0.50)
 def cluster_normal_inference(values: np.ndarray, clusters: np.ndarray) -> dict[str, float]:
     """Cluster-robust normal interval for predeclared secondary comparisons."""
     x = np.asarray(values, dtype=float)
-    codes, uniques = pd.factorize(clusters, sort=True)
+    groups = np.asarray(clusters, dtype=object)
+    if x.ndim != 1 or not x.size or not np.isfinite(x).all() or groups.shape != x.shape:
+        raise ValueError("Expected aligned, nonempty vectors and finite observations")
+    codes, uniques = pd.factorize(groups, sort=True)
+    if (
+        np.any(codes < 0)
+        or len(uniques) < 2
+        or any(isinstance(g, (float, np.floating)) and not np.isfinite(g) for g in uniques)
+    ):
+        raise ValueError("At least two nonmissing finite clusters are required")
     counts = np.bincount(codes, minlength=len(uniques)).astype(float)
     sums = np.bincount(codes, weights=x, minlength=len(uniques))
     estimate = float(x.mean())
@@ -37,13 +46,19 @@ def cluster_normal_inference(values: np.ndarray, clusters: np.ndarray) -> dict[s
     standard_error = float(
         np.sqrt(len(uniques) / (len(uniques) - 1) * np.dot(residual_sums, residual_sums)) / len(x)
     )
-    z = estimate / standard_error if standard_error > 0 else np.inf
+    if not np.isfinite([estimate, standard_error]).all():
+        raise ValueError("Non-finite cluster estimate or standard error")
+    # A collapsed sampling distribution cannot support a normal test.
+    degenerate = standard_error == 0.0
+    p_value = 1.0 if degenerate else float(2 * norm.sf(abs(estimate / standard_error)))
     return {
         "point_estimate": estimate,
         "CI_lower": estimate - 1.959963984540054 * standard_error,
         "CI_upper": estimate + 1.959963984540054 * standard_error,
         "standard_error": standard_error,
-        "p_value_two_sided": float(2 * norm.sf(abs(z))),
+        "p_value_two_sided": p_value,
+        "degenerate": degenerate,
+        "cluster_count": len(uniques),
     }
 
 
@@ -295,7 +310,13 @@ def evaluate_outcomes(source: Path, features_path: Path, output: Path) -> dict[s
             row["multiplicity_adjustment"] = "Holm_within_evaluator"
             row["holm_threshold"] = correction["holm_threshold"]
             row["gate"] = bool(correction["reject"])
-            row["status"] = "SIGNIFICANT" if correction["reject"] else "NOT_SIGNIFICANT"
+            row["status"] = (
+                "DEGENERATE"
+                if row["degenerate"]
+                else "SIGNIFICANT"
+                if correction["reject"]
+                else "NOT_SIGNIFICANT"
+            )
             comparison_rows.append(row)
     comparison_rows.insert(
         0,

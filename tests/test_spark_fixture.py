@@ -33,3 +33,25 @@ def test_pandas_spark_policy_parity(tmp_path) -> None:
     finally:
         spark.stop()
     np.testing.assert_array_equal(actual, reference)
+
+
+@pytest.mark.spark
+def test_spark_and_local_aipw_extreme_propensity() -> None:
+    pytest.importorskip("pyspark")
+    from causal_scale.evaluation.aipw import aipw_policy_scores
+    from causal_scale.spark.aipw import with_aipw_score
+
+    spark = create_session("local[2]", "causal-scale-aipw")
+    try:
+        data = spark.createDataFrame(
+            [(1.0, 1, 1, 0.0, 0.0), (1.0, 0, 1, 0.0, 0.0)],
+            ["visit", "treatment", "policy", "mu0", "mu1"],
+        )
+        for propensity in (0.01, 0.99):
+            actual = with_aipw_score(data, propensity).orderBy("treatment").collect()
+            expected = aipw_policy_scores(
+                np.ones(2), np.array([0, 1]), np.ones(2), np.zeros(2), np.zeros(2), propensity
+            )
+            np.testing.assert_allclose([row.aipw_score for row in actual], expected)
+    finally:
+        spark.stop()

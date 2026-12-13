@@ -34,3 +34,37 @@ def test_propensity_edges_block() -> None:
             pass
         else:
             raise AssertionError("invalid propensity admitted")
+
+
+def test_degenerate_secondary_comparison_cannot_pass_holm() -> None:
+    from causal_scale.evaluation.multiple_testing import holm
+    from scripts.run_prospective import cluster_normal_inference
+
+    groups = np.array([0, 0, 1, 1])
+    result = cluster_normal_inference(np.zeros(4), groups)
+    assert result["degenerate"] and result["cluster_count"] == 2
+    assert not holm({"identity": result["p_value_two_sided"]})["identity"]["reject"]
+    for bad in (np.zeros(4), groups[:2], np.array([0, 1, 2, np.nan])):
+        with np.testing.assert_raises(ValueError):
+            cluster_normal_inference(np.zeros(4), bad)
+    with np.testing.assert_raises(ValueError):
+        cluster_normal_inference(np.array([0, 0, 1, np.inf]), groups)
+
+
+def test_aipw_uses_unclipped_propensities_and_prevents_broadcasts() -> None:
+    y = np.ones(2)
+    t = np.array([1, 0])
+    policy = np.ones(2)
+    mu = np.zeros(2)
+    p = np.array([0.01, 0.99])
+    expected = [100, -100]
+    np.testing.assert_allclose(aipw_policy_scores(y, t, policy, mu, mu, p), expected)
+    np.testing.assert_allclose(dr_effect_score(y, t, mu, mu, p), expected)
+    for bad in (-0.5, 1, np.inf, np.nan, p[:1], p[:, None]):
+        with np.testing.assert_raises(ValueError):
+            aipw_policy_scores(y, t, policy, mu, mu, bad)
+    for j in range(5):
+        values = [y, t, policy, mu, mu]
+        values[j] = values[j][:, None]
+        with np.testing.assert_raises(ValueError):
+            aipw_policy_scores(*values, p)
