@@ -37,8 +37,8 @@ def test_propensity_edges_block() -> None:
 
 
 def test_degenerate_secondary_comparison_cannot_pass_holm() -> None:
+    from causal_scale.evaluation.cluster import cluster_normal_inference
     from causal_scale.evaluation.multiple_testing import holm
-    from scripts.run_prospective import cluster_normal_inference
 
     groups = np.array([0, 0, 1, 1])
     result = cluster_normal_inference(np.zeros(4), groups)
