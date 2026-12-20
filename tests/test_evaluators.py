@@ -51,6 +51,23 @@ def test_degenerate_secondary_comparison_cannot_pass_holm() -> None:
         cluster_normal_inference(np.array([0, 0, 1, np.inf]), groups)
 
 
+def test_equal_cluster_effects_resist_roundoff() -> None:
+    from causal_scale.evaluation.cluster import cluster_normal_inference
+    from causal_scale.evaluation.multiple_testing import holm
+
+    groups = np.repeat(np.arange(3), 2)
+    for values in (np.full(6, 0.1), np.tile([0.0, 0.2], 3)):
+        result = cluster_normal_inference(values, groups)
+        assert result["degenerate"] and result["standard_error"] == 0
+        assert result["point_estimate"] == 0.1
+        assert not holm({"constant": result["p_value_two_sided"]})["constant"]["reject"]
+
+    uneven = cluster_normal_inference(np.full(106, -0.1), np.repeat([0, 1], [6, 100]))
+    assert uneven["degenerate"] and uneven["p_value_two_sided"] == 1.0
+    varying = cluster_normal_inference(np.repeat([0.1, 0.1 + 1e-12, 0.1], 2), groups)
+    assert not varying["degenerate"] and varying["standard_error"] > 0
+
+
 def test_aipw_uses_unclipped_propensities_and_prevents_broadcasts() -> None:
     y = np.ones(2)
     t = np.array([1, 0])
