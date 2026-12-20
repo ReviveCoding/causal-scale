@@ -22,8 +22,17 @@ def cluster_normal_inference(values: np.ndarray, clusters: np.ndarray) -> dict[s
         raise ValueError("At least two nonmissing finite clusters are required")
     counts = np.bincount(codes, minlength=len(uniques)).astype(float)
     sums = np.bincount(codes, weights=x, minlength=len(uniques))
-    estimate = float(x.mean())
-    residual_sums = sums - estimate * counts
+    # Separate reductions can create spurious residuals for a constant effect.
+    means = sums / counts
+    if np.all(x == x[0]):
+        estimate = float(x[0])
+        residual_sums = np.zeros_like(counts)
+    elif np.all(means == means[0]):
+        estimate = float(means[0])
+        residual_sums = np.zeros_like(counts)
+    else:
+        estimate = float(x.mean())
+        residual_sums = sums - estimate * counts
     standard_error = float(
         np.sqrt(len(uniques) / (len(uniques) - 1) * np.dot(residual_sums, residual_sums)) / len(x)
     )
