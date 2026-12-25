@@ -8,6 +8,8 @@
 
 CAUSAL-SCALE asks a practical question: when intervention capacity is fixed, which people should a policy target to maximize incremental outcome—not merely predicted response? The repository keeps historical, development, retrospective, systems, external, and prospective evidence separate so that systems scale is never presented as causal validation.
 
+[Frozen model inference](reports/FROZEN_MODELS.md) · [Model releases](https://github.com/ReviveCoding/causal-scale/releases)
+
 ## Key results
 
 | Result and comparison baseline | Absolute and relative difference | Uncertainty and support | Evidence class and claim boundary |
