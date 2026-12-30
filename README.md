@@ -6,7 +6,9 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-CAUSAL-SCALE asks a practical question: when intervention capacity is fixed, which people should a policy target to maximize incremental outcome—not merely predicted response? The repository keeps historical, development, retrospective, systems, external, and prospective evidence separate so that systems scale is never presented as causal validation.
+When only 20% of a population can receive an intervention, whom should a policy target to maximize incremental outcomes? In a separate, sealed replication on two million Criteo records, E7's estimated policy value was 6.83% higher than frozen C3's. The primary test assessed noninferiority. E7 also reduced calibration RMSE by 44.26% against C3. [Replication results](reports/TECHNICAL_REPORT.md)
+
+The 13.98 million rows in the PySpark study measure scoring throughput. The table below separates this systems measurement from the policy evaluation.
 
 [Frozen model inference](reports/FROZEN_MODELS.md) · [Download weights](https://github.com/ReviveCoding/causal-scale/releases/download/weights-v1.0.0/frozen_candidate_portfolio.joblib) · [Release notes and checksums](https://github.com/ReviveCoding/causal-scale/releases/tag/weights-v1.0.0)
 
