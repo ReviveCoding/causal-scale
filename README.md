@@ -6,9 +6,9 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-When only 20% of a population can receive an intervention, whom should a policy target to maximize incremental outcomes? In a separate, sealed replication on two million Criteo records, E7's estimated policy value was 6.83% higher than frozen C3's. The primary test assessed noninferiority. E7 also reduced calibration RMSE by 44.26% against C3. [Replication results](reports/TECHNICAL_REPORT.md)
+At 20% targeting capacity, which policy produces more incremental visits? On two million held-out Criteo records, E7's estimated policy value was 6.83% higher than the frozen C3 baseline under augmented inverse probability weighting (AIPW). E7 met the prespecified noninferiority criterion for policy value and reduced calibration RMSE by 44.26% versus C3. [Paired estimates](reports/tables/prospective_summary.csv) · [Replication checks](evidence/prospective/final_audit.json)
 
-The 13.98 million rows in the PySpark study measure scoring throughput. The table below separates this systems measurement from the policy evaluation.
+In a separate [local PySpark run](reports/tables/systems_scale.csv), a single machine scored 13,979,592 rows in 68.02 seconds. This timing covers scoring only.
 
 [Frozen model inference](reports/FROZEN_MODELS.md) · [Download weights](https://github.com/ReviveCoding/causal-scale/releases/download/weights-v1.0.0/frozen_candidate_portfolio.joblib) · [Release notes and checksums](https://github.com/ReviveCoding/causal-scale/releases/tag/weights-v1.0.0)
 
